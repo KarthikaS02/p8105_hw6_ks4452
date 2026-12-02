@@ -135,4 +135,111 @@ Overall most cities have an odds ratio below 1, which suggests that homicides wi
 
 # Problem 2
 
+```{r weather_data}
+data("weather_df")
+
+weather_df
+```
+
+```{r central_park_data}
+central_park_df =
+  weather_df |>
+  filter(name == "CentralPark_NY")
+```
+
+```{r weather_bootstrap}
+weather_boot =
+  central_park_df |>
+  modelr::bootstrap(n = 5000)
+```
+
+```{r weather_models}
+weather_boot =
+  weather_boot |>
+  mutate(
+    models = map(
+      strap,
+      \(df) lm(tmax ~ tmin + prcp, data = df)
+    )
+  )
+```
+
+```{r weather_model_results}
+weather_boot =
+  weather_boot |>
+  mutate(
+    glance = map(models, broom::glance),
+    results = map(models, broom::tidy)
+  )
+```
+
+```{r weather_r_squared}
+r_squared_results =
+  weather_boot |>
+  select(.id, glance) |>
+  unnest(glance) |>
+  select(.id, r.squared)
+
+r_squared_results
+```
+
+```{r weather_beta_product}
+beta_results =
+  weather_boot |>
+  select(.id, results) |>
+  unnest(results) |>
+  filter(term %in% c("tmin", "prcp")) |>
+  select(.id, term, estimate) |>
+  pivot_wider(
+    names_from = term,
+    values_from = estimate
+  ) |>
+  mutate(
+    beta_product = tmin * prcp
+  )
+
+beta_results
+```
+
+```{r r_squared_plot}
+r_squared_results |>
+  ggplot(aes(x = r.squared)) +
+  geom_density() +
+  labs(
+    x = "R-squared",
+    y = "Density"
+  )
+```
+
+```{r beta_product_plot}
+beta_results |>
+  ggplot(aes(x = beta_product)) +
+  geom_density() +
+  labs(
+    x = "Beta 1 × Beta 2",
+    y = "Density"
+  )
+```
+
+```{r r_squared_ci}
+r_squared_results |>
+  summarize(
+    ci_lower = quantile(r.squared, 0.025),
+    ci_upper = quantile(r.squared, 0.975)
+  )
+```
+
+```{r beta_product_ci}
+beta_results |>
+  summarize(
+    ci_lower = quantile(beta_product, 0.025),
+    ci_upper = quantile(beta_product, 0.975)
+  )
+```
+
+The bootstrap distribution of R-squared is centered around 0.91 and is pretty narrow. The 95% confidence interval is about (0.894, 0.928), showing that the model explains a large proportion of the variation in maximum temperature.
+
+The bootstrap distribution of the product of the tmin and prcp coefficients is centered a little below 0 and has a longer right tail. The 95% confidence interval is about (-0.0051, 0.0012). Since this interval includes 0, there is more uncertainty in this estimate.
+
+
 # Problem 3
