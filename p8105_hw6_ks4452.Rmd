@@ -1,0 +1,138 @@
+---
+title: "Homework 6"
+author: "Karthika Shankar"
+date: "2026-12-02"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(modelr)
+library(p8105.datasets)
+
+set.seed(1)
+```
+
+# Problem 1
+
+```{r homicide_import}
+homicide_df =
+  read_csv("./data/homicide-data.csv")
+```
+
+```{r homicide_cleaning, warning = FALSE}
+homicide_df =
+  homicide_df |>
+  mutate(
+    city_state = str_c(city, ", ", state),
+    resolved = as.numeric(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age)
+  ) |>
+  filter(
+    !(city_state %in% c(
+      "Dallas, TX",
+      "Phoenix, AZ",
+      "Kansas City, MO",
+      "Tulsa, AL"
+    )),
+    victim_race %in% c("White", "Black")
+  ) |>
+  mutate(
+    victim_race = fct_relevel(victim_race, "White")
+  )
+```
+
+```{r baltimore_data}
+baltimore_df =
+  homicide_df |>
+  filter(city_state == "Baltimore, MD")
+```
+
+```{r baltimore_model}
+baltimore_fit =
+  baltimore_df |>
+  glm(
+    resolved ~ victim_age + victim_race + victim_sex,
+    data = _,
+    family = binomial()
+  )
+```
+
+```{r baltimore_results}
+baltimore_results =
+  baltimore_fit |>
+  broom::tidy(conf.int = TRUE) |>
+  filter(term == "victim_sexMale") |>
+  mutate(
+    OR = exp(estimate),
+    CI_lower = exp(conf.low),
+    CI_upper = exp(conf.high)
+  )
+
+baltimore_results
+```
+
+OR = 0.4255 and 95% CI = (0.324, 0.558)
+Holding age and race fixed, homicides with male victims have about 0.43 times the odds of being solved compared with homicides with female victims and the 95% CI is about 0.32 to 0.56.
+
+```{r city_models, warning = FALSE}
+city_results =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    models = map(
+      data,
+      \(df) glm(
+        resolved ~ victim_age + victim_race + victim_sex,
+        data = df,
+        family = binomial()
+      )
+    ),
+    results = map(models, \(mod) broom::tidy(mod, conf.int = TRUE))
+  )
+```
+
+```{r city_results_tidy}
+city_results =
+  city_results |>
+  select(-data, -models) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  mutate(
+    OR = exp(estimate),
+    CI_lower = exp(conf.low),
+    CI_upper = exp(conf.high)
+  )
+
+city_results =
+  city_results |>
+  select(city_state, OR, CI_lower, CI_upper)
+
+city_results
+```
+
+```{r}
+city_results =
+  city_results |>
+  mutate(
+    city_state = fct_reorder(city_state, OR)
+  )
+```
+
+```{r city_plot, fig.height = 10}
+city_results |>
+  ggplot(aes(x = city_state, y = OR)) +
+  geom_point() +
+  geom_errorbar(aes(ymin = CI_lower, ymax = CI_upper)) +
+  coord_flip() +
+  labs(
+    x = "City",
+    y = "Adjusted odds ratio"
+  )
+```
+
+Overall most cities have an odds ratio below 1, which suggests that homicides with male victims are less likely to be solved than homicides with female victims. There is still a lot of variation between cities, and some of the confidence intervals are wide so the estimates are more uncertain in those places.
+
+# Problem 2
+
+# Problem 3
