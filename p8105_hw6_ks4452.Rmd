@@ -241,5 +241,4 @@ The bootstrap distribution of R-squared is centered around 0.91 and is pretty na
 
 The bootstrap distribution of the product of the tmin and prcp coefficients is centered a little below 0 and has a longer right tail. The 95% confidence interval is about (-0.0051, 0.0012). Since this interval includes 0, there is more uncertainty in this estimate.
 
-
 # Problem 3
