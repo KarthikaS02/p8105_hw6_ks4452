@@ -242,3 +242,131 @@ The bootstrap distribution of R-squared is centered around 0.91 and is pretty na
 The bootstrap distribution of the product of the tmin and prcp coefficients is centered a little below 0 and has a longer right tail. The 95% confidence interval is about (-0.0051, 0.0012). Since this interval includes 0, there is more uncertainty in this estimate.
 
 # Problem 3
+
+```{r birthweight_import}
+birthweight_df =
+  read_csv("./data/birthweight.csv")
+
+birthweight_df
+```
+
+```{r birthweight_cleaning}
+birthweight_df =
+  birthweight_df |>
+  mutate(
+    babysex = as.factor(babysex),
+    frace = as.factor(frace),
+    malform = as.factor(malform),
+    mrace = as.factor(mrace)
+  )
+
+birthweight_df
+```
+
+```{r birthweight_missing}
+birthweight_df =
+  birthweight_df |>
+  drop_na()
+
+birthweight_df
+```
+
+```{r birthweight_model}
+birthweight_fit =
+  birthweight_df |>
+  lm(
+    bwt ~ babysex + bhead + blength + gaweeks + smoken + delwt,
+    data = _
+  )
+
+broom::tidy(birthweight_fit)
+```
+
+```{r birthweight_residuals}
+birthweight_df |>
+  modelr::add_predictions(birthweight_fit) |>
+  modelr::add_residuals(birthweight_fit) |>
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point() +
+  labs(
+    x = "Fitted values",
+    y = "Residuals"
+  )
+```
+
+The residual plot shows a few large outliers, especially at lower fitted values. The spread of the residuals also changes across the fitted values, which suggests that there might be some issues with the model fit.
+
+```{r birthweight_cv}
+cv_df =
+  crossv_mc(birthweight_df, 100)
+
+cv_df
+```
+
+For my proposed model, I included the baby's sex, head circumference, birth length, gestational age, maternal smoking, and maternal delivery weight as predictors of birthweight. I chose these variables because they represent characteristics of the baby, pregnancy duration, and maternal factors that could be related to birthweight.
+
+```{r birthweight_cv_models}
+cv_df =
+  cv_df |>
+  mutate(
+    proposed_mod = map(
+      train,
+      \(df) lm(
+        bwt ~ babysex + bhead + blength + gaweeks + smoken + delwt,
+        data = df
+      )
+    ),
+    main_mod = map(
+      train,
+      \(df) lm(
+        bwt ~ blength + gaweeks,
+        data = df
+      )
+    ),
+    interaction_mod = map(
+      train,
+      \(df) lm(
+        bwt ~ bhead * blength * babysex,
+        data = df
+      )
+    )
+  )
+```
+
+```{r birthweight_cv_rmse}
+cv_df =
+  cv_df |>
+  mutate(
+    rmse_proposed = map2_dbl(
+      proposed_mod,
+      test,
+      \(mod, df) rmse(model = mod, data = df)
+    ),
+    rmse_main = map2_dbl(
+      main_mod,
+      test,
+      \(mod, df) rmse(model = mod, data = df)
+    ),
+    rmse_interaction = map2_dbl(
+      interaction_mod,
+      test,
+      \(mod, df) rmse(model = mod, data = df)
+    )
+  )
+```
+
+```{r birthweight_cv_plot}
+cv_df |>
+  select(starts_with("rmse")) |>
+  pivot_longer(
+    everything(),
+    names_to = "model",
+    values_to = "rmse",
+    names_prefix = "rmse_"
+  ) |>
+  mutate(model = fct_inorder(model)) |>
+  ggplot(aes(x = model, y = rmse)) +
+  geom_violin()
+```
+
+The proposed model has the lowest RMSE values overall, which suggests that it has the best predictive performance out of the three models. The interaction model performs a little worse, and the model using only birth length and gestational age has the highest RMSE values.
